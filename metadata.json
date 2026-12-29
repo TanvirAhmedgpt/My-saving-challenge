@@ -1,0 +1,6 @@
+{
+  "name": "My Savings Challenge",
+  "description": "Personal money-saving challenge and daily Taka savings assistant for Mohammad Tanvir Ahmed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

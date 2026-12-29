@@ -1,0 +1,224 @@
+{
+  "entities": {
+    "UserAnalytics": {
+      "title": "UserAnalytics",
+      "description": "Authenticated user savings summary, device metadata, approximate location, open counter, optional avatar, and admin-sent live congratulations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user (immutable owner identifier)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in profile and developer analytics."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google account profile photo URL."
+        },
+        "photoBase64": {
+          "type": "string",
+          "description": "Optional resized JPEG base64 avatar selected via Android Photo Picker."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Device manufacturer and model string."
+        },
+        "manufacturer": {
+          "type": "string",
+          "description": "Device manufacturer name."
+        },
+        "androidVersion": {
+          "type": "string",
+          "description": "Android OS release and SDK string."
+        },
+        "locationLabel": {
+          "type": "string",
+          "description": "Optional approximate city or district shared by the user."
+        },
+        "lastIpAddress": {
+          "type": "string",
+          "description": "Latest public IP address or network indicator recorded on sync for developer analytics."
+        },
+        "selectedMethod": {
+          "type": "string",
+          "description": "Selected savings method ID."
+        },
+        "challengeTitle": {
+          "type": "string",
+          "description": "Active savings challenge title."
+        },
+        "totalSaved": {
+          "type": "integer",
+          "description": "Total cumulative deposits recorded in the active challenge."
+        },
+        "todaySaved": {
+          "type": "integer",
+          "description": "Total amount saved by the user today."
+        },
+        "totalWithdrawn": {
+          "type": "integer",
+          "description": "Total confirmed withdrawals in the active challenge."
+        },
+        "netSaved": {
+          "type": "integer",
+          "description": "Net savings balance (totalSaved - totalWithdrawn)."
+        },
+        "targetAmount": {
+          "type": "integer",
+          "description": "Target savings goal amount."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current daily savings streak count."
+        },
+        "openCount": {
+          "type": "integer",
+          "description": "Cumulative count of times the user opened the app."
+        },
+        "notificationsSentCount": {
+          "type": "integer",
+          "description": "Total automatic and developer-sent notifications delivered to this user."
+        },
+        "lastNotificationSentAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the most recent notification sent to this user."
+        },
+        "lastNotificationTitle": {
+          "type": "string",
+          "description": "Title of the most recent notification sent."
+        },
+        "lastResponseAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the user last responded to a notification or engaged with the app."
+        },
+        "responseCount": {
+          "type": "integer",
+          "description": "Count of user responses after receiving notifications."
+        },
+        "responseStatus": {
+          "type": "string",
+          "description": "Latest engagement state: active, responding, or needs_followup."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "App version string."
+        },
+        "developerCongratsId": {
+          "type": "string",
+          "description": "Unique ID of latest congratulation sent by verified developer (admin-write only)."
+        },
+        "developerCongratsMessage": {
+          "type": "string",
+          "description": "Live congratulatory message sent by verified developer (admin-write only)."
+        },
+        "developerCongratsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when verified developer sent the congratulation (admin-write only)."
+        },
+        "customNotifyId": {
+          "type": "string",
+          "description": "Unique ID of latest custom notification sent by verified developer (admin-write only)."
+        },
+        "customNotifyTitle": {
+          "type": "string",
+          "description": "Title of latest custom notification sent by verified developer (admin-write only)."
+        },
+        "customNotifyMessage": {
+          "type": "string",
+          "description": "Message body of latest custom notification sent by verified developer (admin-write only)."
+        },
+        "customNotifyAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when verified developer sent the custom notification (admin-write only)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Document creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        },
+        "lastOpenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last app open server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "deviceModel",
+        "selectedMethod",
+        "totalSaved",
+        "totalWithdrawn",
+        "netSaved",
+        "targetAmount",
+        "streakDays",
+        "openCount",
+        "createdAt",
+        "updatedAt",
+        "lastOpenAt"
+      ]
+    },
+    "AppBroadcast": {
+      "title": "AppBroadcast",
+      "description": "Global motivational tip or announcement published by the verified developer to all signed-in users.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "Broadcast announcement text in Bengali or English."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Verified developer display name."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest broadcast."
+        }
+      },
+      "required": ["message", "authorName", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin role marker documents readable only by the matching user.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/userAnalytics/{userId}": {
+      "schema": { "$ref": "#/entities/UserAnalytics" },
+      "description": "Per-user analytics document owned by userId. Users can manage only their own doc; verified developer/admin can list all and send live congratulation fields."
+    },
+    "/appBroadcast/{docId}": {
+      "schema": { "$ref": "#/entities/AppBroadcast" },
+      "description": "Developer broadcast tips/announcements readable by signed-in users, writable only by verified developer/admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Server-managed developer/admin role flags (no client writes allowed)."
+    }
+  }
+}

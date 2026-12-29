@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">My Savings Challenge</string>
+    <string name="notification_channel_name">Daily Savings Reminder</string>
+    <string name="notification_channel_description">Daily reminder to check your available Taka and save toward your goal</string>
+</resources>
