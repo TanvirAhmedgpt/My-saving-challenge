@@ -1,8 +1,7 @@
 📱 My Savings Challenge — GitHub থেকে APK বানানোর আপডেট গাইড
 ====================================================================
 
-আপনি **GitHub-এ Push** করার পর যদি **Actions** ট্যাবে Fail আসে (বা পুরোনো `main.yml` চলে), তাহলে:
-১. GitHub-এ আপনার রিপোজিটরি খুলে `.github/workflows/` ফোল্ডারে যান। যদি পুরোনো `main.yml` থাকে তবে সেটি মুছে দিন (অথবা নিচের কোড দিয়ে আপডেট করুন) এবং `build-apk.yml` ফাইলে নিচের কোডটি হুবহু বসিয়ে **Commit changes** দিন:
+আপনি **GitHub-এ Push** করার পর যদি **Actions** ট্যাবে Fail আসে, তাহলে `.github/workflows/build-apk.yml` ফাইলে নিচের কোডটি থাকা নিশ্চিত করুন:
 
 ```yaml
 name: Build My Savings Challenge APK
@@ -21,10 +20,18 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v4
-      - name: Accept SDK Licenses & Prepare Keystore
+      - name: Prepare Android 37 SDK & Keystore
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-37" || true
+          sdkmanager "platform-tools" "platforms;android-37.0" || sdkmanager "platform-tools" "platforms;android-37" || true
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/platforms" ]; then
+            if [ -d "$ANDROID_HOME/platforms/android-37.0" ] && [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+              ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+            elif [ -d "$ANDROID_HOME/platforms/android-37" ] && [ ! -e "$ANDROID_HOME/platforms/android-37.0" ]; then
+              ln -s android-37 "$ANDROID_HOME/platforms/android-37.0"
+            fi
+          fi
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > debug.keystore || rm -f debug.keystore
@@ -37,7 +44,14 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee build.log || {
+            ERR=$(grep -E "FAILURE:|What went wrong:|Execution failed|Could not|Exception:|error:" build.log | head -n 8 | tr '\n' ' ')
+            echo "::error title=Gradle Build Error::${ERR:-Build failed. Open Build Debug APK step log for details.}"
+            exit 1
+          }
       - uses: actions/upload-artifact@v6
         with:
           name: MySavingsChallenge-APK
@@ -45,5 +59,5 @@ jobs:
           retention-days: 30
 ```
 
-২. এরপর **Actions** ট্যাবে গিয়ে সবুজ ✅ চিহ্ন এলে **Artifacts → MySavingsChallenge-APK** থেকে APK ডাউনলোড করুন।
-৩. আর যদি আবারও কোনো লাল ❌ আসে, তবে **Node.js 20 warning বক্সটি নয়**, বরং যে ধাপটিতে **লাল ❌** চিহ্ন আছে (যেমন `Build Debug APK`) সেটিতে ক্লিক করে ভেতরের শেষের লাল এরর লাইনটি কপি করে দিন।
+এরপর **Actions** ট্যাবে গিয়ে সবুজ ✅ চিহ্ন এলে **Artifacts → MySavingsChallenge-APK** থেকে APK ডাউনলোড করুন।
+আর যদি আবারও কোনো লাল ❌ আসে, তবে **Annotations** বক্সেই এখন আসল এররের কারণ লেখা দেখাবে—ওই লেখাটি কপি করে আমাকে দিলেই এক সেকেন্ডে ঠিক করে দেব!
