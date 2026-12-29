@@ -11,6 +11,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Restore Firebase Config if Secret Provided
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+              if echo "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
+                printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              else
+                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+              fi
+            else
+              echo "::warning title=Firebase Config Notice::app/google-services.json is excluded from GitHub Push by AI Studio. APK will still build, and adding GOOGLE_SERVICES_JSON secret or uploading app/google-services.json enables Google Login & Cloud Sync."
+            fi
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:

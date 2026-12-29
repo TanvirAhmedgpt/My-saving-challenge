@@ -11,6 +11,8 @@ import android.os.Build
 import android.util.Base64
 import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -33,19 +35,29 @@ import kotlinx.coroutines.withContext
 
 class CloudAnalyticsRepository(context: Context) {
   private val appContext = context.applicationContext
-  private val db: FirebaseFirestore =
-    FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
-  private val auth = Firebase.auth
+  private val firebaseReady: Boolean
+    get() = FirebaseApp.getApps(appContext).isNotEmpty()
+
+  private val db: FirebaseFirestore? by lazy {
+    if (!firebaseReady) null
+    else runCatching {
+      FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+    }.getOrNull()
+  }
+
+  private val auth: FirebaseAuth? by lazy {
+    if (!firebaseReady) null else runCatching { Firebase.auth }.getOrNull()
+  }
 
   private val prefs = appContext.getSharedPreferences("cloud_profile_prefs", Context.MODE_PRIVATE)
 
   private fun requireUserId(): String {
-    return auth.currentUser?.uid
+    return auth?.currentUser?.uid
       ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
   }
 
   fun isCurrentUserVerifiedDeveloper(): Boolean {
-    val user = auth.currentUser ?: return false
+    val user = auth?.currentUser ?: return false
     return user.email.equals(DeveloperConstants.DEVELOPER_ADMIN_EMAIL, ignoreCase = true) &&
       user.isEmailVerified
   }
@@ -63,14 +75,15 @@ class CloudAnalyticsRepository(context: Context) {
   }
 
   fun observeOwnProfile(): Flow<UserAnalyticsDoc?> = flow {
-    val uid = auth.currentUser?.uid
-    if (uid.isNullOrBlank()) {
+    val uid = auth?.currentUser?.uid
+    val firestore = db
+    if (uid.isNullOrBlank() || firestore == null) {
       emit(null)
       return@flow
     }
     val path = "userAnalytics/$uid"
     emitAll(
-      db.collection("userAnalytics")
+      firestore.collection("userAnalytics")
         .document(uid)
         .snapshots()
         .map { snap ->
@@ -83,7 +96,7 @@ class CloudAnalyticsRepository(context: Context) {
               .firstOrNull()
           if (fsErr == null && error is CancellationException) throw error
           val toLog = fsErr ?: (error as? Exception)
-          if (toLog != null && auth.currentUser?.uid == uid) {
+          if (toLog != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(toLog, OperationType.GET, path)
           }
           throw error
@@ -96,14 +109,15 @@ class CloudAnalyticsRepository(context: Context) {
    * to the verified developer/admin account (mimibd01862414612@gmail.com).
    */
   fun observeAllUsersForAdmin(): Flow<List<UserAnalyticsDoc>> = flow {
-    val uid = auth.currentUser?.uid
-    if (uid.isNullOrBlank() || !isCurrentUserVerifiedDeveloper()) {
+    val uid = auth?.currentUser?.uid
+    val firestore = db
+    if (uid.isNullOrBlank() || firestore == null || !isCurrentUserVerifiedDeveloper()) {
       emit(emptyList())
       return@flow
     }
     val path = "userAnalytics"
     emitAll(
-      db.collection(path)
+      firestore.collection(path)
         .snapshots()
         .map { snapshot ->
           snapshot
@@ -117,7 +131,7 @@ class CloudAnalyticsRepository(context: Context) {
               .firstOrNull()
           if (fsErr == null && error is CancellationException) throw error
           val toLog = fsErr ?: (error as? Exception)
-          if (toLog != null && auth.currentUser?.uid == uid) {
+          if (toLog != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(toLog, OperationType.LIST, path)
           }
           throw error
@@ -138,9 +152,10 @@ class CloudAnalyticsRepository(context: Context) {
   ): Result<Unit> {
     var docPath = "userAnalytics/unauthenticated"
     return try {
-      val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+      val user = auth?.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+      val firestore = db ?: return Result.failure(IllegalStateException("Firebase not initialized"))
       val uid = requireUserId()
-      val docRef = db.collection("userAnalytics").document(uid)
+      val docRef = firestore.collection("userAnalytics").document(uid)
       docPath = docRef.path
 
       val cleanName =
@@ -256,9 +271,10 @@ class CloudAnalyticsRepository(context: Context) {
       val b64 = encodeAvatarFromUri(appContext, uri)
         ?: return Result.failure(IllegalArgumentException("Could not decode image"))
       saveLocalAvatarBase64(b64)
-      val uid = auth.currentUser?.uid
-      if (!uid.isNullOrBlank()) {
-        val docRef = db.collection("userAnalytics").document(uid)
+      val uid = auth?.currentUser?.uid
+      val firestore = db
+      if (!uid.isNullOrBlank() && firestore != null) {
+        val docRef = firestore.collection("userAnalytics").document(uid)
         val snap = docRef.get().await()
         if (snap.exists()) {
           docRef.update(
@@ -273,7 +289,7 @@ class CloudAnalyticsRepository(context: Context) {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      handleFirestoreError(e, OperationType.UPDATE, "userAnalytics/${auth.currentUser?.uid}")
+      handleFirestoreError(e, OperationType.UPDATE, "userAnalytics/${auth?.currentUser?.uid}")
       Result.failure(e)
     }
   }
@@ -282,8 +298,9 @@ class CloudAnalyticsRepository(context: Context) {
     val clean = label.trim().take(100)
     saveLocalLocationLabel(clean)
     return try {
-      val uid = auth.currentUser?.uid ?: return Result.success(Unit)
-      val docRef = db.collection("userAnalytics").document(uid)
+      val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
+      val firestore = db ?: return Result.success(Unit)
+      val docRef = firestore.collection("userAnalytics").document(uid)
       val snap = docRef.get().await()
       if (snap.exists()) {
         docRef.update(
@@ -297,7 +314,7 @@ class CloudAnalyticsRepository(context: Context) {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      handleFirestoreError(e, OperationType.UPDATE, "userAnalytics/${auth.currentUser?.uid}")
+      handleFirestoreError(e, OperationType.UPDATE, "userAnalytics/${auth?.currentUser?.uid}")
       Result.failure(e)
     }
   }
@@ -315,9 +332,10 @@ class CloudAnalyticsRepository(context: Context) {
   }
 
   suspend fun recordUserResponse(status: String = "responding"): Result<Unit> {
-    val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+    val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
+    val firestore = db ?: return Result.success(Unit)
     return try {
-      val docRef = db.collection("userAnalytics").document(uid)
+      val docRef = firestore.collection("userAnalytics").document(uid)
       val snap = docRef.get().await()
       if (snap.exists()) {
         docRef.update(
@@ -339,13 +357,14 @@ class CloudAnalyticsRepository(context: Context) {
   }
 
   fun observeBroadcast(): Flow<BroadcastDoc?> = flow {
-    if (auth.currentUser == null) {
+    val firestore = db
+    if (auth?.currentUser == null || firestore == null) {
       emit(null)
       return@flow
     }
     val path = "appBroadcast/latest"
     emitAll(
-      db.collection("appBroadcast")
+      firestore.collection("appBroadcast")
         .document("latest")
         .snapshots()
         .map { snap ->
@@ -358,7 +377,7 @@ class CloudAnalyticsRepository(context: Context) {
               .firstOrNull()
           if (fsErr == null && error is CancellationException) throw error
           val toLog = fsErr ?: (error as? Exception)
-          if (toLog != null && auth.currentUser != null) {
+          if (toLog != null && auth?.currentUser != null) {
             handleFirestoreError(toLog, OperationType.GET, path)
           }
           throw error
@@ -372,9 +391,10 @@ class CloudAnalyticsRepository(context: Context) {
     if (!isCurrentUserVerifiedDeveloper()) {
       return Result.failure(SecurityException("শুধুমাত্র যাচাইকৃত ডেভেলপার ব্রডকাস্ট পাঠাতে পারবেন।"))
     }
+    val firestore = db ?: return Result.failure(IllegalStateException("Firebase not initialized"))
     val docPath = "appBroadcast/latest"
     return try {
-      db.collection("appBroadcast")
+      firestore.collection("appBroadcast")
         .document("latest")
         .set(
           mapOf(
@@ -399,10 +419,11 @@ class CloudAnalyticsRepository(context: Context) {
     if (!isCurrentUserVerifiedDeveloper()) {
       return Result.failure(SecurityException("শুধুমাত্র যাচাইকৃত ডেভেলপার অভিনন্দন পাঠাতে পারবেন।"))
     }
+    val firestore = db ?: return Result.failure(IllegalStateException("Firebase not initialized"))
     val docPath = "userAnalytics/$targetUserId"
     val congratsId = "c_${System.currentTimeMillis()}"
     return try {
-      db.collection("userAnalytics")
+      firestore.collection("userAnalytics")
         .document(targetUserId)
         .update(
           mapOf(
@@ -433,10 +454,11 @@ class CloudAnalyticsRepository(context: Context) {
     if (!isCurrentUserVerifiedDeveloper()) {
       return Result.failure(SecurityException("শুধুমাত্র যাচাইকৃত ডেভেলপার নোটিফিকেশন পাঠাতে পারবেন।"))
     }
+    val firestore = db ?: return Result.failure(IllegalStateException("Firebase not initialized"))
     val docPath = "userAnalytics/$targetUserId"
     val notifyId = "n_${System.currentTimeMillis()}_${(100..999).random()}"
     return try {
-      db.collection("userAnalytics")
+      firestore.collection("userAnalytics")
         .document(targetUserId)
         .update(
           mapOf(
@@ -467,7 +489,7 @@ class CloudAnalyticsRepository(context: Context) {
     var sentCount = 0
     for (u in users) {
       val targetId = u.userId.ifBlank { u.id }
-      if (targetId.isBlank() || targetId == auth.currentUser?.uid) continue
+      if (targetId.isBlank() || targetId == auth?.currentUser?.uid) continue
       val firstName = u.displayName.substringBefore(" ").ifBlank { "বন্ধু" }
       val title = "🤖 ${DeveloperConstants.DEVELOPER_NAME_BN} • অটো AI রিমাইন্ডার"
       val msg =

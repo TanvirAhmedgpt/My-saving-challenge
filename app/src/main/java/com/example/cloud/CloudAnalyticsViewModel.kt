@@ -12,6 +12,8 @@ import com.example.domain.SavingsMethod
 import com.example.notifications.NotificationHelper
 import com.example.ui.viewmodel.MainUiState
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -58,12 +60,14 @@ data class CloudProfileUiState(
 class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(application) {
   private val repository = CloudAnalyticsRepository(application.applicationContext)
   private val appContext = application.applicationContext
-  private val auth = Firebase.auth
+  private val auth: FirebaseAuth? by lazy {
+    if (FirebaseApp.getApps(appContext).isNotEmpty()) runCatching { Firebase.auth }.getOrNull() else null
+  }
 
   private val _profileState =
     MutableStateFlow(
       CloudProfileUiState(
-        currentUser = auth.currentUser,
+        currentUser = auth?.currentUser,
         isVerifiedDeveloper = repository.isCurrentUserVerifiedDeveloper(),
         localAvatarBase64 = repository.getSavedAvatarBase64(),
         localLocationLabel = repository.getSavedLocationLabel(),
@@ -93,7 +97,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
   }
 
   fun refreshAuthState() {
-    val user = auth.currentUser
+    val user = auth?.currentUser
     val isDev = repository.isCurrentUserVerifiedDeveloper()
     _profileState.value =
       _profileState.value.copy(
@@ -113,7 +117,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
     adminUsersJob?.cancel()
     broadcastJob?.cancel()
 
-    val user = auth.currentUser
+    val user = auth?.currentUser
     if (user == null) {
       _profileState.value = _profileState.value.copy(ownProfile = null, broadcast = null)
       _allUsersState.value = CloudUsersUiState.Idle
@@ -223,7 +227,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
   }
 
   fun syncNow(mainUiState: MainUiState, forceIncrementOpen: Boolean = false) {
-    val user = auth.currentUser ?: return
+    val user = auth?.currentUser ?: return
     if (!mainUiState.isLoaded) return
     val shouldIncrement = forceIncrementOpen || !openIncrementedThisSession
     if (shouldIncrement) openIncrementedThisSession = true
@@ -320,7 +324,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
   }
 
   fun sendAutoAiRemindersToInactiveUsers(users: List<UserAnalyticsDoc>) {
-    val inactive = users.filter { it.todaySaved == 0L && it.userId != auth.currentUser?.uid }
+    val inactive = users.filter { it.todaySaved == 0L && it.userId != auth?.currentUser?.uid }
     if (inactive.isEmpty()) {
       _events.tryEmit("সব ব্যবহারকারীই আজ সঞ্চয় করেছেন! কোনো ফলো-আপ দরকার নেই।")
       return
@@ -347,7 +351,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
   }
 
   fun recordUserEngagement() {
-    if (auth.currentUser == null) return
+    if (auth?.currentUser == null) return
     viewModelScope.launch { repository.recordUserResponse("responding") }
   }
 

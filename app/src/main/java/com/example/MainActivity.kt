@@ -220,6 +220,21 @@ class MainActivity : ComponentActivity() {
       }
 
       LaunchedEffect(Unit) {
+        com.example.notifications.NotificationHelper.createNotificationChannel(this@MainActivity)
+        com.example.notifications.NotificationHelper.ensureAllAutoNotificationsScheduled(
+          this@MainActivity
+        )
+        if (!requestedNotifOnce) {
+          requestedNotifOnce = true
+          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !com.example.notifications.NotificationHelper.hasNotificationPermission(this@MainActivity)
+          ) {
+            autoNotifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+          }
+        }
+      }
+
+      LaunchedEffect(Unit) {
         attemptAutoSignIn(
           context = this@MainActivity,
           credentialManager = credentialManager,
@@ -259,18 +274,6 @@ class MainActivity : ComponentActivity() {
             isDeveloperAccount = cloudProfile.isVerifiedDeveloper,
             activeUserName = cloudProfile.effectiveDisplayName,
           )
-          if (!requestedNotifOnce) {
-            requestedNotifOnce = true
-            com.example.notifications.NotificationHelper.createNotificationChannel(this@MainActivity)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-              !com.example.notifications.NotificationHelper.hasNotificationPermission(this@MainActivity)
-            ) {
-              autoNotifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-            com.example.notifications.NotificationHelper.ensureAllAutoNotificationsScheduled(
-              this@MainActivity
-            )
-          }
         }
       }
 
