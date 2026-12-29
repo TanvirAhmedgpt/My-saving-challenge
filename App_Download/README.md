@@ -1,20 +1,39 @@
-📱 My Savings Challenge — APK ডাউনলোড গাইড
-==========================================
+📱 My Savings Challenge — GitHub থেকে APK বানানোর সহজ গাইড
+==============================================================
 
-কেন AI Studio-র সোর্স ZIP ডাউনলোড করলে .apk ফাইল দেখা যায় না?
--------------------------------------------------------------
-Google AI Studio-র "Download / Export as ZIP" শুধুমাত্র সোর্স কোড এক্সপোর্ট করে — প্ল্যাটফর্ম নিজেই বড় বাইনারি `.apk` ফাইল ZIP থেকে অটোমেটিক ফিল্টার করে বাদ দিয়ে দেয় (যদিও এই সার্ভারের `App_Download/MySavingsChallenge-latest.apk` ও `.build-outputs/app-debug.apk`-এ ফাইলটি তৈরি আছে)।
+ধাপ ১: AI Studio থেকে GitHub-এ Push করার পর আপনার GitHub ওয়েবসাইটে রিপোজিটরিটি খুলুন।
+ধাপ ২: উপরের **Actions** ট্যাবে ক্লিক করুন।
+- যদি সেখানে **"Build My Savings Challenge APK"** দেখতে পান, তাহলে সেটিতে ক্লিক করুন → ৩ মিনিট পর **Artifacts → MySavingsChallenge-APK** থেকে সরাসরি APK ডাউনলোড করুন।
+- আর যদি **Actions** ট্যাবে কিছুই না থাকে (কারণ AI Studio অনেক সময় নিরাপত্তা নীতিতে `.github` ফোল্ডার Push করে না), তাহলে **Actions → set up a workflow yourself** (বা **New workflow**) ক্লিক করে নিচের পুরো অংশটুকু পেস্ট করে **Commit changes** দিন:
 
-ফোনে/পিসিতে আসল .apk পাওয়ার ৩টি বাস্তব উপায়:
--------------------------------------------
-১. **AI Studio মেনু থেকে (সবচেয়ে সহজ):**
-   AI Studio-র উপরে ডানদিকে **Settings (⚙️)** আইকনে চাপ দিন → **Generate APK / AAB** থেকে সরাসরি APK ডাউনলোড করুন।
+```yaml
+name: Build My Savings Challenge APK
 
-২. **GitHub অটো বিল্ড (Android Studio ছাড়াই):**
-   কোডের ভেতর `.github/workflows/build-apk.yml` যুক্ত করে দেওয়া হয়েছে।
-   AI Studio থেকে প্রজেক্টটি **GitHub-এ Push** করলে GitHub নিজেই ৩ মিনিটে অ্যাপটি বিল্ড করে **Actions → Artifacts → MySavingsChallenge-APK** নামে সরাসরি ডাউনলোড লিংক দেবে।
+on:
+  push:
+  workflow_dispatch:
 
-৩. **ZIP আনজিপ করে নিজের পিসিতে:**
-   আনজিপ করা ফোল্ডারে টার্মিনাল খুলে নিচের কমান্ড দিন:
-   ./gradlew assembleDebug
-   তখন APK তৈরি হবে: `app/build/outputs/apk/debug/app-debug.apk`
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Build Debug APK
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MySavingsChallenge-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+```
+
+ধাপ ৩: Commit করার পর **Actions** ট্যাবে যান → বিল্ড সবুজ (✅) হলে নিচে **Artifacts** থেকে **`MySavingsChallenge-APK`** ডাউনলোড করে আনজিপ করলেই আসল `.apk` পাবেন!
