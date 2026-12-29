@@ -1,10 +1,8 @@
-📱 My Savings Challenge — GitHub থেকে APK বানানোর আপডেট গাইড
-====================================================================
+📱 My Savings Challenge — GitHub থেকে APK বানানোর ও Google লগইন ঠিক করার গাইড
+================================================================================
 
-১. AI Studio থেকে **Push to GitHub** দিন—কোড এখন `google-services.json` ছাড়াই গিটহাবে নির্বিঘ্নে APK বিল্ড হবে!
-২. গিটহাবে **Actions** ট্যাবে সবুজ ✅ চিহ্ন এলে **Artifacts → MySavingsChallenge-APK** থেকে APK ডাউনলোড করে ইনস্টল করুন।
-৩. ইনস্টল করে অ্যাপ খুললেই প্রথমে **নোটিফিকেশন Allow** পারমিশন চাইবে।
-৪. **গুরুত্বপূর্ণ (Google লগইন ও ক্লাউড ডাটাবেজ চালু রাখতে):**
-   AI Studio নিরাপত্তার কারণে `app/google-services.json` ফাইলটি গিটহাবে Push না-ও করতে পারে। তাই GitHub থেকে বানানো APK-তে **Google Sign-In + Firebase ডাটাবেজ + AI** পুরোপুরি চালু রাখতে চাইলে:
-   - AI Studio-র ফাইল তালিকা থেকে `app/google-services.json` ফাইলটি ডাউনলোড করে আপনার GitHub রিপোজিটরির `app/` ফোল্ডারে আপলোড করুন **অথবা**
-   - GitHub Repo → **Settings → Secrets and variables → Actions → New repository secret** এ `GOOGLE_SERVICES_JSON` নামে ওই ফাইলের কনটেন্ট সেভ করে **Actions** আবার রান করুন।
+১. AI Studio থেকে **Push to GitHub** দিয়ে **Actions** থেকে APK ডাউনলোড করুন।
+২. যদি Google লগইনে **Gmail শো করে কিন্তু লগইন না হয়**, এর একমাত্র কারণ হলো GitHub-এ APK সাইন করার সময় আসল `debug.keystore.base64` ফাইলটি ছিল না (যার ফলে SHA-1 বদলে গিয়েছিল)।
+   এটি ঠিক করতে:
+   - AI Studio-র ফাইল তালিকা থেকে `debug.keystore.base64` (এবং `app/google-services.json` না থাকলে সেটিও) GitHub রিপোজিটরিতে থাকা নিশ্চিত করুন **অথবা**
+   - নতুন কোডটি Push করে APK বানালে এখন স্বয়ংক্রিয়ভাবে **Firebase OAuth ফলব্যাক** কাজ করবে এবং কোনো সমস্যা হলে বাটনের নিচেই স্পষ্ট কারণ দেখাবে!

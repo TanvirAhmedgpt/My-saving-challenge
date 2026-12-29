@@ -245,23 +245,6 @@ fun MandatoryLoginGateScreen(
         }
       }
 
-      // Error message (if sign-in fails)
-      if (!errorMessage.isNullOrBlank()) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = CoralError.copy(alpha = 0.14f),
-          border = BorderStroke(1.dp, CoralError.copy(alpha = 0.55f)),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text(
-            text = errorMessage.orEmpty(),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(12.dp),
-          )
-        }
-      }
-
       // Primary Google (Gmail) Sign-In Button — kept right below the welcome banner for easy access
       GoogleSignInButton(
         label =
@@ -273,6 +256,23 @@ fun MandatoryLoginGateScreen(
         },
         onAuthError = { msg -> errorMessage = msg },
       )
+
+      // Error message (if sign-in fails) — placed right beneath the button for clear visibility
+      if (!errorMessage.isNullOrBlank()) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = CoralError.copy(alpha = 0.14f),
+          border = BorderStroke(1.dp, CoralError.copy(alpha = 0.55f)),
+          modifier = Modifier.fillMaxWidth().testTag("login_error_banner"),
+        ) {
+          Text(
+            text = errorMessage.orEmpty(),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
 
       // Explore-only preview button (NOT Skip — read-only browsing until sign-in)
       OutlinedButton(
