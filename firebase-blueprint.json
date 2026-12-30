@@ -171,7 +171,7 @@
     },
     "AppBroadcast": {
       "title": "AppBroadcast",
-      "description": "Global motivational tip or announcement published by the verified developer to all signed-in users.",
+      "description": "Global motivational tip, announcement, and optional app update release metadata published by the verified developer.",
       "type": "object",
       "properties": {
         "message": {
@@ -181,6 +181,26 @@
         "authorName": {
           "type": "string",
           "description": "Verified developer display name."
+        },
+        "latestVersionCode": {
+          "type": "integer",
+          "description": "Optional latest published Android versionCode for in-app update prompts."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Optional latest published app version name (e.g. 1.2)."
+        },
+        "updateDownloadUrl": {
+          "type": "string",
+          "description": "Optional HTTPS download link or GitHub Release URL for the latest APK."
+        },
+        "updateNotes": {
+          "type": "string",
+          "description": "Optional release notes describing what is new in the update."
+        },
+        "githubRepo": {
+          "type": "string",
+          "description": "Optional GitHub repository slug (owner/repo) for automatic GitHub Releases checks."
         },
         "updatedAt": {
           "type": "string",

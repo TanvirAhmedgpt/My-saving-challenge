@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -123,6 +124,7 @@ fun SettingsScreen(
   onSetLocationLabel: (String) -> Unit = {},
   onDetectLocation: () -> Unit = {},
   onOpenDeveloperSupport: () -> Unit = {},
+  onCheckForUpdates: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -614,6 +616,19 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(if (isBn) "রিস্টোর" else "Restore")
               }
+            }
+
+            OutlinedButton(
+              onClick = onCheckForUpdates,
+              modifier = Modifier.fillMaxWidth().testTag("check_app_updates_btn"),
+              shape = RoundedCornerShape(14.dp),
+            ) {
+              Icon(Icons.Filled.SystemUpdate, contentDescription = null)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                if (isBn) "নতুন আপডেট চেক করুন (v${DeveloperConstants.APP_VERSION})"
+                else "Check for Updates (v${DeveloperConstants.APP_VERSION})"
+              )
             }
 
             OutlinedButton(

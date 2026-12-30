@@ -16,8 +16,11 @@ android {
     applicationId = "com.aistudio.mysavings.tnvrkx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val ciRepoSlug = (System.getenv("GITHUB_REPOSITORY") ?: "").replace("\"", "").trim()
+    versionCode = 2 + ciRunNumber
+    versionName = if (ciRunNumber > 0) "1.1.$ciRunNumber" else "1.1"
+    buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"$ciRepoSlug\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

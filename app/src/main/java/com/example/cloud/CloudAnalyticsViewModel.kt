@@ -84,6 +84,12 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
   private val _customNotifyEvent = MutableStateFlow<CustomDeveloperNotificationEvent?>(null)
   val customNotifyEvent: StateFlow<CustomDeveloperNotificationEvent?> = _customNotifyEvent.asStateFlow()
 
+  private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+  val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+  private val _isCheckingUpdate = MutableStateFlow(false)
+  val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
   private val _events = MutableSharedFlow<String>(extraBufferCapacity = 6)
   val events = _events.asSharedFlow()
 
@@ -94,6 +100,7 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
 
   init {
     startListenersForCurrentAuth()
+    checkForUpdates(manual = false)
   }
 
   fun refreshAuthState() {
@@ -197,7 +204,17 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
             if (fsErr == null && err is CancellationException) throw err
             Log.w("CloudAnalyticsVM", "Broadcast stream error: ${err.message}")
           }
-          .collect { b -> _profileState.value = _profileState.value.copy(broadcast = b) }
+          .collect { b ->
+            _profileState.value = _profileState.value.copy(broadcast = b)
+            if (b != null) {
+              val cloudUpdate = repository.evaluateBroadcastUpdate(b)
+              if (cloudUpdate != null && cloudUpdate.releaseKey != repository.getDismissedUpdateKey()) {
+                _availableUpdate.value = cloudUpdate
+              } else if (b.githubRepo.isNotBlank()) {
+                checkForUpdates(manual = false)
+              }
+            }
+          }
       }
 
     if (repository.isCurrentUserVerifiedDeveloper()) {
@@ -361,6 +378,93 @@ class CloudAnalyticsViewModel(application: Application) : AndroidViewModel(appli
       res
         .onSuccess { _events.tryEmit("📢 সব ব্যবহারকারীর জন্য বার্তা প্রকাশিত হয়েছে!") }
         .onFailure { e -> _events.tryEmit("প্রকাশ করা যায়নি: ${e.localizedMessage}") }
+    }
+  }
+
+  fun getSavedGitHubRepo(): String = repository.getSavedGitHubRepo()
+
+  fun checkForUpdates(manual: Boolean = true) {
+    viewModelScope.launch {
+      _isCheckingUpdate.value = true
+      try {
+        val currentBroadcast = _profileState.value.broadcast
+        val cloudUpdate = repository.evaluateBroadcastUpdate(currentBroadcast)
+        val repoSlug =
+          CloudAnalyticsRepository.normalizeGitHubRepoSlug(
+            currentBroadcast?.githubRepo.orEmpty()
+          ).ifBlank { repository.getSavedGitHubRepo() }
+        val ghUpdate =
+          if (repoSlug.isNotBlank()) repository.checkGitHubLatestRelease(repoSlug) else null
+        val chosen = ghUpdate ?: cloudUpdate
+        if (chosen != null) {
+          if (manual || chosen.releaseKey != repository.getDismissedUpdateKey()) {
+            _availableUpdate.value = chosen
+          }
+        } else if (manual) {
+          _events.tryEmit(
+            "✅ আপনি সর্বশেষ ভার্সনেই আছেন (v${com.example.BuildConfig.VERSION_NAME})"
+          )
+        }
+      } finally {
+        _isCheckingUpdate.value = false
+      }
+    }
+  }
+
+  fun dismissAvailableUpdate(rememberChoice: Boolean = true) {
+    val current = _availableUpdate.value
+    if (current != null && rememberChoice) {
+      repository.markUpdateDismissed(current.releaseKey)
+    }
+    _availableUpdate.value = null
+  }
+
+  fun publishAppUpdate(
+    versionCode: Int,
+    versionName: String,
+    downloadUrl: String,
+    releaseNotes: String,
+    githubRepo: String,
+    notifyAllExistingUsers: Boolean,
+    allUsers: List<UserAnalyticsDoc>,
+  ) {
+    viewModelScope.launch {
+      val res =
+        repository.publishAppUpdate(
+          versionCode = versionCode,
+          versionName = versionName,
+          downloadUrl = downloadUrl,
+          releaseNotes = releaseNotes,
+          githubRepo = githubRepo,
+        )
+      res
+        .onSuccess {
+          val resolvedLink =
+            downloadUrl.trim().takeIf { it.startsWith("https://") }
+              ?: CloudAnalyticsRepository.normalizeGitHubRepoSlug(githubRepo)
+                .takeIf { it.isNotBlank() }
+                ?.let { "https://github.com/$it/releases/latest" }
+              ?: ""
+          if (notifyAllExistingUsers && allUsers.isNotEmpty() && resolvedLink.isNotBlank()) {
+            val sentCount =
+              repository
+                .sendUpdateNotificationToAllUsers(
+                  users = allUsers,
+                  versionName = versionName.ifBlank { "${com.example.BuildConfig.VERSION_NAME}+" },
+                  downloadUrl = resolvedLink,
+                  releaseNotes = releaseNotes,
+                )
+                .getOrDefault(0)
+            _events.tryEmit(
+              "🚀 আপডেট প্রকাশিত হয়েছে এবং $sentCount জন ব্যবহারকারীকে নোটিফিকেশন পাঠানো হয়েছে!"
+            )
+          } else {
+            _events.tryEmit("🚀 নতুন ভার্সন আপডেট সফলভাবে প্রকাশিত হয়েছে!")
+          }
+        }
+        .onFailure { e ->
+          _events.tryEmit("আপডেট প্রকাশ করা যায়নি: ${e.localizedMessage}")
+        }
     }
   }
 

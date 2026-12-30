@@ -7,6 +7,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -84,3 +86,21 @@ jobs:
           name: MySavingsChallenge-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish GitHub Release Automatically
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION_NAME="1.1.${{ github.run_number }}"
+          TAG="v${VERSION_NAME}"
+          cp app/build/outputs/apk/debug/app-debug.apk MySavingsChallenge-latest.apk
+          NOTES="My Savings Challenge ${TAG} (Build #${{ github.run_number }}) — স্বয়ংক্রিয় আপডেট বিল্ড। নতুন ভার্সন ইনস্টল করতে নিচের MySavingsChallenge-latest.apk ফাইলটি ডাউনলোড করুন।"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" MySavingsChallenge-latest.apk --clobber
+          else
+            gh release create "$TAG" MySavingsChallenge-latest.apk \
+              --title "My Savings Challenge ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi

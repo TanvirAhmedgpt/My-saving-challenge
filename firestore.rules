@@ -73,6 +73,11 @@ service cloud.firestore {
     function isValidBroadcast(data) {
       return data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             (!('latestVersionCode' in data) || (data.latestVersionCode is int && data.latestVersionCode >= 0 && data.latestVersionCode <= 1000000)) &&
+             (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() <= 30)) &&
+             (!('updateDownloadUrl' in data) || (data.updateDownloadUrl is string && data.updateDownloadUrl.size() <= 500 && (data.updateDownloadUrl == '' || data.updateDownloadUrl.matches('^https://.*')))) &&
+             (!('updateNotes' in data) || (data.updateNotes is string && data.updateNotes.size() <= 500)) &&
+             (!('githubRepo' in data) || (data.githubRepo is string && data.githubRepo.size() <= 200)) &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -82,12 +87,16 @@ service cloud.firestore {
     }
 
     match /appBroadcast/{docId} {
-      // Signed-in users can read the developer's latest daily tip/greeting
+      // Signed-in users can read the developer's latest daily tip/greeting and update metadata
       allow get, list: if isSignedIn() && isValidId(docId);
       allow create, update: if isAdmin() &&
                                isValidId(docId) &&
                                incoming().keys().hasAll(['message', 'authorName', 'updatedAt']) &&
-                               incoming().keys().hasOnly(['message', 'authorName', 'updatedAt']) &&
+                               incoming().keys().hasOnly([
+                                 'message', 'authorName', 'updatedAt',
+                                 'latestVersionCode', 'latestVersionName',
+                                 'updateDownloadUrl', 'updateNotes', 'githubRepo'
+                               ]) &&
                                isValidBroadcast(incoming());
       allow delete: if isAdmin() && isValidId(docId);
     }

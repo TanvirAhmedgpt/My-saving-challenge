@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
       val allCloudUsersState by cloudViewModel.allUsersState.collectAsStateWithLifecycle()
       val liveCongratsEvent by cloudViewModel.liveCongratsEvent.collectAsStateWithLifecycle()
       val customNotifyEvent by cloudViewModel.customNotifyEvent.collectAsStateWithLifecycle()
+      val availableUpdate by cloudViewModel.availableUpdate.collectAsStateWithLifecycle()
       val credentialManager = remember { CredentialManager.create(this@MainActivity) }
       val strings = AppStrings.get(uiState.settings.language)
       val snackbarHostState = remember { SnackbarHostState() }
@@ -728,6 +729,7 @@ class MainActivity : ComponentActivity() {
                           requireGmailForAction { cloudViewModel.detectLocationWithConsent() }
                         },
                         onOpenDeveloperSupport = { currentTab = AppTab.DEVELOPER },
+                        onCheckForUpdates = { cloudViewModel.checkForUpdates(manual = true) },
                       )
                     AppTab.AI_FRIEND ->
                       AiFriendScreen(
@@ -791,6 +793,19 @@ class MainActivity : ComponentActivity() {
                         onSendAutoAiReminders = { users ->
                           cloudViewModel.sendAutoAiRemindersToInactiveUsers(users)
                         },
+                        savedGitHubRepo = cloudViewModel.getSavedGitHubRepo(),
+                        onPublishAppUpdate = { code, verName, url, notes, repo, notifyAll, users ->
+                          cloudViewModel.publishAppUpdate(
+                            versionCode = code,
+                            versionName = verName,
+                            downloadUrl = url,
+                            releaseNotes = notes,
+                            githubRepo = repo,
+                            notifyAllExistingUsers = notifyAll,
+                            allUsers = users,
+                          )
+                        },
+                        onCheckForUpdates = { cloudViewModel.checkForUpdates(manual = true) },
                       )
                   }
                   }
@@ -922,6 +937,78 @@ class MainActivity : ComponentActivity() {
                 ).show()
               },
               onDismiss = { showLoginPromptDialog = false },
+            )
+          }
+
+          availableUpdate?.let { update ->
+            val isBn = uiState.settings.language == AppLanguage.BN
+            androidx.compose.material3.AlertDialog(
+              onDismissRequest = { cloudViewModel.dismissAvailableUpdate(rememberChoice = true) },
+              title = {
+                Text(
+                  text =
+                    if (isBn) "🚀 নতুন আপডেট এসেছে! (v${update.versionName})"
+                    else "🚀 New Update Available (v${update.versionName})",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+              },
+              text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Text(
+                    text =
+                      if (isBn)
+                        "বর্তমান ভার্সন: v${BuildConfig.VERSION_NAME} → নতুন ভার্সন: v${update.versionName}"
+                      else
+                        "Current: v${BuildConfig.VERSION_NAME} → Latest: v${update.versionName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = update.releaseNotes,
+                    style = MaterialTheme.typography.bodyMedium,
+                  )
+                  Text(
+                    text =
+                      if (isBn)
+                        "ডাউনলোড করে ইনস্টল করলে আপনার কোনো ডাটা হারাবে না — আগের অ্যাপের উপরেই সুন্দরভাবে আপডেট হয়ে যাবে।"
+                      else
+                        "Installing the update preserves all your existing savings data cleanly.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              },
+              confirmButton = {
+                androidx.compose.material3.Button(
+                  onClick = {
+                    runCatching {
+                      startActivity(
+                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.downloadUrl))
+                      )
+                    }.onFailure {
+                      android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "ব্রাউজারে লিংক খোলা যায়নি।",
+                        android.widget.Toast.LENGTH_SHORT,
+                      ).show()
+                    }
+                    cloudViewModel.dismissAvailableUpdate(rememberChoice = false)
+                  },
+                  modifier = Modifier.testTag("download_app_update_btn"),
+                ) {
+                  Text(if (isBn) "এখনই ডাউনলোড করুন" else "Download Update")
+                }
+              },
+              dismissButton = {
+                androidx.compose.material3.TextButton(
+                  onClick = { cloudViewModel.dismissAvailableUpdate(rememberChoice = true) },
+                  modifier = Modifier.testTag("dismiss_app_update_btn"),
+                ) {
+                  Text(if (isBn) "পরে করব" else "Later")
+                }
+              },
             )
           }
         }

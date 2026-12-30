@@ -108,6 +108,20 @@ test('verified developer admin can list all users and send live congrats + broad
     setDoc(doc(admin, 'appBroadcast', 'latest'), {
       message: 'আজকের সঞ্চয় টিপস!',
       authorName: 'মোহাম্মদ তানভীর আহমেদ',
+      latestVersionCode: 5,
+      latestVersionName: '1.2',
+      updateDownloadUrl: 'https://github.com/example/app/releases/latest',
+      updateNotes: 'নতুন অটো-আপডেট যুক্ত হয়েছে',
+      githubRepo: 'example/app',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  // Reject non-https updateDownloadUrl
+  await assertFails(
+    setDoc(doc(admin, 'appBroadcast', 'latest'), {
+      message: 'bad url',
+      authorName: 'মোহাম্মদ তানভীর আহমেদ',
+      updateDownloadUrl: 'http://insecure.example.com/app.apk',
       updatedAt: serverTimestamp(),
     })
   );

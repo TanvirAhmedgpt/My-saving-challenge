@@ -9,6 +9,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
+import com.example.BuildConfig
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -18,6 +19,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 class CloudAnalyticsRepository(context: Context) {
   private val appContext = context.applicationContext
@@ -401,7 +404,8 @@ class CloudAnalyticsRepository(context: Context) {
             "message" to clean,
             "authorName" to DeveloperConstants.DEVELOPER_NAME_BN,
             "updatedAt" to FieldValue.serverTimestamp(),
-          )
+          ),
+          SetOptions.merge(),
         )
         .await()
       Result.success(Unit)
@@ -412,6 +416,197 @@ class CloudAnalyticsRepository(context: Context) {
       Result.failure(e)
     }
   }
+
+  fun getSavedGitHubRepo(): String {
+    val saved = prefs.getString("github_repo_slug", "").orEmpty().trim()
+    return saved.ifBlank { normalizeGitHubRepoSlug(BuildConfig.DEFAULT_GITHUB_REPO) }
+  }
+
+  fun saveLocalGitHubRepo(repoInput: String) {
+    val slug = normalizeGitHubRepoSlug(repoInput)
+    if (slug.isNotBlank()) {
+      prefs.edit().putString("github_repo_slug", slug).apply()
+    }
+  }
+
+  fun getDismissedUpdateKey(): String = prefs.getString("dismissed_update_key", "").orEmpty()
+
+  fun markUpdateDismissed(key: String) {
+    prefs.edit().putString("dismissed_update_key", key).apply()
+  }
+
+  suspend fun publishAppUpdate(
+    versionCode: Int,
+    versionName: String,
+    downloadUrl: String,
+    releaseNotes: String,
+    githubRepo: String,
+  ): Result<Unit> {
+    if (!isCurrentUserVerifiedDeveloper()) {
+      return Result.failure(SecurityException("শুধুমাত্র যাচাইকৃত ডেভেলপার আপডেট প্রকাশ করতে পারবেন।"))
+    }
+    val cleanVersionName = versionName.trim().ifBlank { "${BuildConfig.VERSION_NAME}+" }.take(30)
+    val cleanSlug = normalizeGitHubRepoSlug(githubRepo).take(200)
+    if (cleanSlug.isNotBlank()) saveLocalGitHubRepo(cleanSlug)
+
+    val rawUrl = downloadUrl.trim().take(500)
+    val resolvedUrl =
+      when {
+        rawUrl.startsWith("https://") -> rawUrl
+        rawUrl.isBlank() && cleanSlug.isNotBlank() ->
+          "https://github.com/$cleanSlug/releases/latest"
+        else ->
+          return Result.failure(
+            IllegalArgumentException("সঠিক https:// ডাউনলোড লিংক বা GitHub Repo দিন।")
+          )
+      }
+
+    val cleanNotes =
+      releaseNotes.trim().ifBlank { "নতুন ফিচার, AI উন্নতি এবং বাগ ফিক্স যুক্ত হয়েছে।" }.take(500)
+    val safeCode = versionCode.coerceIn(1, 1_000_000).toLong()
+    val broadcastMsg =
+      "🚀 নতুন আপডেট v$cleanVersionName এসেছে! $cleanNotes\nডাউনলোড: $resolvedUrl".take(500)
+
+    val firestore = db ?: return Result.failure(IllegalStateException("Firebase not initialized"))
+    val docPath = "appBroadcast/latest"
+    return try {
+      firestore.collection("appBroadcast")
+        .document("latest")
+        .set(
+          mapOf(
+            "message" to broadcastMsg,
+            "authorName" to DeveloperConstants.DEVELOPER_NAME_BN,
+            "latestVersionCode" to safeCode,
+            "latestVersionName" to cleanVersionName,
+            "updateDownloadUrl" to resolvedUrl,
+            "updateNotes" to cleanNotes,
+            "githubRepo" to cleanSlug,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          ),
+          SetOptions.merge(),
+        )
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun sendUpdateNotificationToAllUsers(
+    users: List<UserAnalyticsDoc>,
+    versionName: String,
+    downloadUrl: String,
+    releaseNotes: String,
+  ): Result<Int> {
+    if (!isCurrentUserVerifiedDeveloper()) {
+      return Result.failure(SecurityException("শুধুমাত্র যাচাইকৃত ডেভেলপার নোটিফিকেশন পাঠাতে পারবেন।"))
+    }
+    var sent = 0
+    val title = "🚀 নতুন আপডেট এসেছে (v$versionName)"
+    val cleanNotes = releaseNotes.trim().take(180)
+    val msg =
+      "প্রিয় বন্ধু, My Savings Challenge-এর নতুন ভার্সন v$versionName রিলিজ হয়েছে! $cleanNotes\nডাউনলোড লিংক: $downloadUrl"
+        .take(400)
+    for (u in users) {
+      val targetId = u.userId.ifBlank { u.id }
+      if (targetId.isBlank() || targetId == auth?.currentUser?.uid) continue
+      if (sendCustomDeveloperNotification(targetId, title, msg).isSuccess) {
+        sent++
+      }
+    }
+    return Result.success(sent)
+  }
+
+  fun evaluateBroadcastUpdate(doc: BroadcastDoc?): AppUpdateInfo? {
+    if (doc == null) return null
+    if (doc.githubRepo.isNotBlank()) {
+      saveLocalGitHubRepo(doc.githubRepo)
+    }
+    val currentCode = BuildConfig.VERSION_CODE.toLong()
+    val currentName = BuildConfig.VERSION_NAME
+    val hasNewerCode = doc.latestVersionCode > currentCode
+    val hasNewerName =
+      doc.latestVersionName.isNotBlank() && isNewerVersionName(doc.latestVersionName, currentName)
+    if (!hasNewerCode && !hasNewerName) return null
+
+    val slug = normalizeGitHubRepoSlug(doc.githubRepo).ifBlank { getSavedGitHubRepo() }
+    val url =
+      doc.updateDownloadUrl.trim().takeIf { it.startsWith("https://") }
+        ?: slug.takeIf { it.isNotBlank() }?.let { "https://github.com/$it/releases/latest" }
+        ?: return null
+    val verLabel =
+      doc.latestVersionName.trim().ifBlank { "v${doc.latestVersionCode}" }
+    return AppUpdateInfo(
+      releaseKey = "cloud_${doc.latestVersionCode}_$verLabel",
+      versionName = verLabel.removePrefix("v").removePrefix("V"),
+      versionCode = doc.latestVersionCode,
+      downloadUrl = url,
+      releaseNotes = doc.updateNotes.ifBlank { doc.message },
+      source = "cloud",
+    )
+  }
+
+  suspend fun checkGitHubLatestRelease(repoInput: String = getSavedGitHubRepo()): AppUpdateInfo? =
+    withContext(Dispatchers.IO) {
+      val slug = normalizeGitHubRepoSlug(repoInput)
+      if (slug.isBlank()) return@withContext null
+      runCatching {
+        val conn =
+          (URL("https://api.github.com/repos/$slug/releases/latest").openConnection() as HttpURLConnection)
+            .apply {
+              connectTimeout = 6000
+              readTimeout = 6000
+              requestMethod = "GET"
+              setRequestProperty("Accept", "application/vnd.github+json")
+              setRequestProperty("User-Agent", "MySavingsChallenge-Android")
+            }
+        try {
+          if (conn.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
+          val raw = conn.inputStream.bufferedReader().use { it.readText() }
+          val json = JSONObject(raw)
+          val tagName = json.optString("tag_name", "").trim()
+          if (tagName.isBlank()) return@runCatching null
+          val cleanRemote = tagName.removePrefix("v").removePrefix("V").trim()
+          if (!isNewerVersionName(cleanRemote, BuildConfig.VERSION_NAME)) {
+            return@runCatching null
+          }
+
+          var downloadUrl = json.optString("html_url", "").trim()
+          val assets = json.optJSONArray("assets")
+          if (assets != null) {
+            for (i in 0 until assets.length()) {
+              val asset = assets.optJSONObject(i) ?: continue
+              val name = asset.optString("name", "")
+              val browserUrl = asset.optString("browser_download_url", "").trim()
+              if (name.endsWith(".apk", ignoreCase = true) && browserUrl.startsWith("https://")) {
+                downloadUrl = browserUrl
+                break
+              }
+            }
+          }
+          if (!downloadUrl.startsWith("https://")) {
+            downloadUrl = "https://github.com/$slug/releases/latest"
+          }
+          val body =
+            json.optString("body", "").trim().ifBlank {
+              "নতুন ভার্সন v$cleanRemote প্রস্তুত! আপডেট করতে নিচের বাটনে চাপুন।"
+            }
+          AppUpdateInfo(
+            releaseKey = "gh_$tagName",
+            versionName = cleanRemote,
+            versionCode = 0L,
+            downloadUrl = downloadUrl,
+            releaseNotes = body.take(500),
+            source = "github",
+          )
+        } finally {
+          conn.disconnect()
+        }
+      }.getOrNull()
+    }
 
   suspend fun sendDeveloperCongrats(targetUserId: String, message: String): Result<Unit> {
     val clean = message.trim().take(400)
@@ -580,6 +775,38 @@ class CloudAnalyticsRepository(context: Context) {
         val bytes = Base64.decode(b64, Base64.NO_WRAP)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
       }.getOrNull()
+    }
+
+    fun normalizeGitHubRepoSlug(input: String): String {
+      val trimmed = input.trim()
+      if (trimmed.isBlank()) return ""
+      val cleaned =
+        trimmed
+          .removePrefix("https://github.com/")
+          .removePrefix("http://github.com/")
+          .removePrefix("github.com/")
+          .removeSuffix(".git")
+          .trim('/')
+      val parts = cleaned.split('/').filter { it.isNotBlank() }
+      return if (parts.size >= 2) "${parts[0]}/${parts[1]}" else ""
+    }
+
+    fun isNewerVersionName(remote: String, current: String): Boolean {
+      val remoteParts =
+        remote.removePrefix("v").removePrefix("V").split('.', '-', '_')
+          .mapNotNull { seg -> seg.filter { it.isDigit() }.toIntOrNull() }
+      val currentParts =
+        current.removePrefix("v").removePrefix("V").split('.', '-', '_')
+          .mapNotNull { seg -> seg.filter { it.isDigit() }.toIntOrNull() }
+      if (remoteParts.isEmpty()) return false
+      val maxLen = maxOf(remoteParts.size, currentParts.size)
+      for (i in 0 until maxLen) {
+        val r = remoteParts.getOrElse(i) { 0 }
+        val c = currentParts.getOrElse(i) { 0 }
+        if (r > c) return true
+        if (r < c) return false
+      }
+      return false
     }
   }
 }

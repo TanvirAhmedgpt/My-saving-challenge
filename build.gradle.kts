@@ -8,6 +8,7 @@ plugins {
 }
 
 tasks.register<Copy>("exportDebugApk") {
+  dependsOn(":app:assembleDebug")
   from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
   into(layout.projectDirectory.dir("debug"))
 }

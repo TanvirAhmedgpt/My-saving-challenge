@@ -14,7 +14,8 @@ object DeveloperConstants {
   const val WHATSAPP_NUMBER = "01690150770"
   const val WHATSAPP_URL = "https://wa.me/8801690150770"
   const val DONATION_NUMBER = "01690150770"
-  const val APP_VERSION = "1.0"
+  val APP_VERSION: String
+    get() = com.example.BuildConfig.VERSION_NAME
 
   const val EMOTIONAL_MESSAGE_BN =
     "আসসালামু আলাইকুম প্রিয় ভাই ও বোনেরা!\n\n" +
@@ -92,7 +93,21 @@ data class BroadcastDoc(
   @DocumentId val id: String = "",
   val message: String = "",
   val authorName: String = DeveloperConstants.DEVELOPER_NAME_BN,
+  val latestVersionCode: Long = 0L,
+  val latestVersionName: String = "",
+  val updateDownloadUrl: String = "",
+  val updateNotes: String = "",
+  val githubRepo: String = "",
   @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+data class AppUpdateInfo(
+  val releaseKey: String,
+  val versionName: String,
+  val versionCode: Long = 0L,
+  val downloadUrl: String,
+  val releaseNotes: String,
+  val source: String = "github",
 )
 
 data class DeveloperCongratsEvent(

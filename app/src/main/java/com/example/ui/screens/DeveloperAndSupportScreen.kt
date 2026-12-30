@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -119,6 +121,17 @@ fun DeveloperAndSupportScreen(
   onPublishBroadcast: (message: String) -> Unit,
   onSendCustomNotification: (targetUserId: String, targetUserName: String, title: String, message: String) -> Unit = { _, _, _, _ -> },
   onSendAutoAiReminders: (List<UserAnalyticsDoc>) -> Unit = {},
+  savedGitHubRepo: String = "",
+  onPublishAppUpdate: (
+    versionCode: Int,
+    versionName: String,
+    downloadUrl: String,
+    releaseNotes: String,
+    githubRepo: String,
+    notifyAllExistingUsers: Boolean,
+    allUsers: List<UserAnalyticsDoc>,
+  ) -> Unit = { _, _, _, _, _, _, _ -> },
+  onCheckForUpdates: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val isBn = language == AppLanguage.BN
@@ -127,6 +140,7 @@ fun DeveloperAndSupportScreen(
   var congratsTargetUser by remember { mutableStateOf<UserAnalyticsDoc?>(null) }
   var notifyTargetUser by remember { mutableStateOf<UserAnalyticsDoc?>(null) }
   var showBroadcastDialog by remember { mutableStateOf(false) }
+  var showPublishUpdateDialog by remember { mutableStateOf(false) }
 
   fun copyNumber(label: String, number: String) {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -379,6 +393,69 @@ fun DeveloperAndSupportScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
               )
+            }
+          }
+        }
+      }
+
+      // Developer Auto-Update & GitHub Release Publisher Card (Admin-only)
+      if (profileState.isVerifiedDeveloper) {
+        item {
+          val latestPublishedVer =
+            profileState.broadcast?.latestVersionName?.takeIf { it.isNotBlank() }
+              ?: DeveloperConstants.APP_VERSION
+          val activeRepo =
+            profileState.broadcast?.githubRepo?.takeIf { it.isNotBlank() } ?: savedGitHubRepo
+          GlassFintechCard(highlighted = true) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                  Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = GoldAccent)
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    text = "অটো-আপডেট ও GitHub রিলিজ কন্ট্রোল",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+              }
+              Text(
+                text =
+                  "বর্তমান অ্যাপ: v${DeveloperConstants.APP_VERSION} (Build ${com.example.BuildConfig.VERSION_CODE})\n" +
+                    "প্রকাশিত আপডেট: v$latestPublishedVer" +
+                    if (activeRepo.isNotBlank()) " • GitHub: $activeRepo" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Button(
+                  onClick = { showPublishUpdateDialog = true },
+                  modifier = Modifier.weight(1f).height(48.dp).testTag("publish_app_update_btn"),
+                  shape = RoundedCornerShape(14.dp),
+                  colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                ) {
+                  Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("আপডেট পাবলিশ করুন", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                  onClick = onCheckForUpdates,
+                  modifier = Modifier.height(48.dp).testTag("dev_check_update_btn"),
+                  shape = RoundedCornerShape(14.dp),
+                ) {
+                  Text("চেক", fontWeight = FontWeight.Bold)
+                }
+              }
             }
           }
         }
@@ -781,6 +858,131 @@ fun DeveloperAndSupportScreen(
       },
       dismissButton = {
         TextButton(onClick = { showBroadcastDialog = false }) { Text("বাতিল") }
+      },
+    )
+  }
+
+  // Admin App Update Publisher Dialog
+  if (showPublishUpdateDialog) {
+    val existingBroadcast = profileState.broadcast
+    val nextSuggestedCode =
+      maxOf(
+        com.example.BuildConfig.VERSION_CODE + 1,
+        (existingBroadcast?.latestVersionCode?.toInt() ?: 0) + 1,
+      )
+    var verCodeText by remember { mutableStateOf(nextSuggestedCode.toString()) }
+    var verNameText by remember {
+      mutableStateOf(
+        existingBroadcast?.latestVersionName?.takeIf { it.isNotBlank() }
+          ?: DeveloperConstants.APP_VERSION
+      )
+    }
+    var githubRepoText by remember {
+      mutableStateOf(
+        existingBroadcast?.githubRepo?.takeIf { it.isNotBlank() } ?: savedGitHubRepo
+      )
+    }
+    var downloadUrlText by remember {
+      mutableStateOf(existingBroadcast?.updateDownloadUrl.orEmpty())
+    }
+    var releaseNotesText by remember {
+      mutableStateOf(
+        existingBroadcast?.updateNotes?.takeIf { it.isNotBlank() }
+          ?: "নতুন অটো-আপডেট ফিচার, আরও দ্রুত AI এবং বাগ ফিক্স যুক্ত হয়েছে।"
+      )
+    }
+    var notifyExistingUsers by remember { mutableStateOf(true) }
+    val currentUsersList = (allUsersState as? CloudUsersUiState.Success)?.users.orEmpty()
+
+    AlertDialog(
+      onDismissRequest = { showPublishUpdateDialog = false },
+      title = { Text("🚀 নতুন আপডেট পাবলিশ করুন", fontWeight = FontWeight.Bold) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "GitHub Repo দিলে ভবিষ্যতের সব GitHub Release অটোমেটিক সবার অ্যাপে দেখাবে। আগের ইউজারদের জন্য নোটিফিকেশনও একসাথে পাঠাতে পারবেন।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+              value = verNameText,
+              onValueChange = { if (it.length <= 20) verNameText = it },
+              label = { Text("ভার্সন (যেমন 1.2)") },
+              singleLine = true,
+              modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+              value = verCodeText,
+              onValueChange = { if (it.all(Char::isDigit) && it.length <= 6) verCodeText = it },
+              label = { Text("কোড") },
+              singleLine = true,
+              modifier = Modifier.weight(0.75f),
+            )
+          }
+          OutlinedTextField(
+            value = githubRepoText,
+            onValueChange = { if (it.length <= 180) githubRepoText = it },
+            label = { Text("GitHub Repo (username/repo)") },
+            placeholder = { Text("tanvir/my-savings-challenge") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = downloadUrlText,
+            onValueChange = { if (it.length <= 480) downloadUrlText = it },
+            label = { Text("APK / Release লিংক (ঐচ্ছিক)") },
+            placeholder = { Text("https://github.com/.../releases/latest") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = releaseNotesText,
+            onValueChange = { if (it.length <= 450) releaseNotesText = it },
+            label = { Text("নতুন কী এসেছে (Release Notes)") },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          if (currentUsersList.isNotEmpty()) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Checkbox(
+                checked = notifyExistingUsers,
+                onCheckedChange = { notifyExistingUsers = it },
+              )
+              Text(
+                text = "আগের ${currentUsersList.size} জন ব্যবহারকারীকেও নোটিফিকেশন পাঠান",
+                style = MaterialTheme.typography.bodySmall,
+              )
+            }
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val code = verCodeText.toIntOrNull() ?: nextSuggestedCode
+            onPublishAppUpdate(
+              code,
+              verNameText,
+              downloadUrlText,
+              releaseNotesText,
+              githubRepoText,
+              notifyExistingUsers,
+              currentUsersList,
+            )
+            showPublishUpdateDialog = false
+          },
+          enabled = verNameText.isNotBlank() && (downloadUrlText.isNotBlank() || githubRepoText.isNotBlank()),
+          colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+        ) {
+          Text("পাবলিশ 🚀", fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showPublishUpdateDialog = false }) { Text("বাতিল") }
       },
     )
   }
